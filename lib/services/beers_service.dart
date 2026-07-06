@@ -76,10 +76,10 @@ class BeersService {
 
   // ── Mètodes existents (sense canvis) ────────────────────────────────────────
 
-  Future<List<Map<String, dynamic>>> getLast3DaysUserBeers(
+  Future<List<Map<String, dynamic>>> getLast7DaysUserBeers(
       String userId, String date) async {
-    final data = await _client
-        .get('/api/beers/$userId/last-3-days', queryParams: {'date': date});
+    final data = await _client.get('/api/beers/$userId/user-beers-history',
+        queryParams: {'date': date});
 
     final List<dynamic> list = data['userBeers'] ?? data;
 
@@ -98,6 +98,17 @@ class BeersService {
       String time, String dayOfWeek) async {
     final response = await _client.post('/api/beers/$userId/add-beer', {
       'beerId': beerId,
+      'date': date,
+      'time': time,
+      'dayOfWeek': dayOfWeek,
+    });
+    print("Beer pujada: ${response['message']}");
+  }
+
+  Future<void> updateBeerToUser(String userId, String userBeerId, String date,
+      String time, String dayOfWeek) async {
+    final response =
+        await _client.put('/api/beers/$userId/update-datetime/$userBeerId', {
       'date': date,
       'time': time,
       'dayOfWeek': dayOfWeek,
