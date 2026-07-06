@@ -30,11 +30,11 @@ class _HistorialScreenState extends State<HistorialScreen> {
   Future<List<Map<String, dynamic>>> _fetchEntries() async {
     final userId = context.read<UserProvider>().getUserId();
 
-    final date = DateTime.now().subtract(const Duration(days: 3));
+    final date = DateTime.now().subtract(const Duration(days: 7));
     final dateStr =
         '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
-    return BeersService().getLast3DaysUserBeers(userId.toString(), dateStr);
+    return BeersService().getLast7DaysUserBeers(userId.toString(), dateStr);
   }
 
   Future<void> _deleteEntry(int id) async {
@@ -219,7 +219,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  CustomSmallTitle(text: "Últims 3 dies"),
+                  CustomSmallTitle(text: "Últims 7 dies"),
                   const SizedBox(height: 8),
                   Expanded(
                     child: FutureBuilder<List<Map<String, dynamic>>>(
@@ -259,7 +259,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
                         if (entries.isEmpty) {
                           return const Center(
                             child: Text(
-                              'No hi ha entrades dels últims 3 dies',
+                              'No hi ha entrades dels últims 7 dies',
                               textAlign: TextAlign.center,
                             ),
                           );
@@ -274,7 +274,7 @@ class _HistorialScreenState extends State<HistorialScreen> {
                           itemBuilder: (context, index) {
                             final date = dates[index];
                             final dayEntries = grouped[date]!;
-                            final dayOfWeek = dayEntries.first['dayOfWeek'];
+                            //final dayOfWeek = dayEntries.first['dayOfWeek'];
 
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
