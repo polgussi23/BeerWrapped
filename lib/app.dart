@@ -1,3 +1,4 @@
+import 'package:birrawrapped/components/groups/pending_invite_handler.dart';
 import 'package:birrawrapped/providers/user_provider.dart';
 import 'package:birrawrapped/screens/chooseAction_screen.dart';
 import 'package:birrawrapped/screens/chooseDrink_screen.dart';
@@ -38,9 +39,22 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
+    context.read<UserProvider>().onSessionExpired = _handleSessionExpired;
     _initDeepLinks();
     _initNotificationTokenListener();
     _initNotificationTapHandling();
+  }
+
+  void _handleSessionExpired() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+
+    navigator.pushNamedAndRemoveUntil('/login', (route) => false);
+    ScaffoldMessenger.of(navigator.context).showSnackBar(
+      const SnackBar(
+        content: Text('La sessió ha caducat. Torna a iniciar sessió.'),
+      ),
+    );
   }
 
   void _initNotificationTapHandling() {
@@ -69,12 +83,8 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
-  Future<void> _initDeepLinks() async {
-    // App oberta des de zero pel link
-    final initialLink = await _appLinks.getInitialLink();
-    if (initialLink != null) _handleLink(initialLink);
-
-    // App ja oberta en segon pla
+  void _initDeepLinks() {
+    // Inclou tant el link que ha obert l'app com els que arriben després
     _appLinks.uriLinkStream.listen((uri) => _handleLink(uri));
   }
 
@@ -83,16 +93,9 @@ class _MyAppState extends State<MyApp> {
       final code = uri.queryParameters['code'];
       if (code == null) return;
 
-      final userProvider = _navigatorKey.currentContext?.read<UserProvider>();
-      final isLoggedIn = userProvider?.getUserId() != null;
-
-      if (isLoggedIn) {
-        _navigatorKey.currentState?.pushNamed('/joinGroup', arguments: code);
-      } else {
-        // Guardem el codi i el processem després del login
-        userProvider?.setPendingGroupCode(code);
-        _navigatorKey.currentState?.pushNamed('/login');
-      }
+      // L'obre PendingInviteHandler: de seguida si l'usuari ja és a dins, o
+      // quan acabi el splash i el login si encara no hi és
+      context.read<UserProvider>().setPendingGroupCode(code);
     }
   }
 
@@ -113,10 +116,11 @@ class _MyAppState extends State<MyApp> {
         '/register': (context) => const RegisterScreen(),
         '/validateEmail': (context) => const VerifyEmailScreen(),
         '/chooseDay': (context) => const ChooseDayScreen(),
-        '/waittostart': (context) => const WaittostartScreen(),
+        '/waittostart': (context) =>
+            const PendingInviteHandler(child: WaittostartScreen()),
         '/chooseAction': (context) => const ChooseActionScreen(),
         '/chooseDrink': (context) => const ChooseDrinkScreen(),
-        '/home': (context) => const MainScreen(),
+        '/home': (context) => const PendingInviteHandler(child: MainScreen()),
         '/createGroup': (context) => const CreateGroupScreen(),
         '/joinGroup': (context) => const JoinGroupScreen(),
         '/groupDetail': (context) => const GroupDetailScreen(),

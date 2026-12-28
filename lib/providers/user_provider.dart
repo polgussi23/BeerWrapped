@@ -60,7 +60,18 @@ class UserProvider extends ChangeNotifier {
     return _birthDate;
   }
 
+  /// L'app s'hi subscriu per portar l'usuari al login
+  VoidCallback? onSessionExpired;
+
   String? get pendingGroupCode => _pendingGroupCode;
+
+  /// Retorna la invitació pendent i l'esborra, perquè només s'obri una vegada
+  String? takePendingGroupCode() {
+    final code = _pendingGroupCode;
+    _pendingGroupCode = null;
+    notifyListeners();
+    return code;
+  }
 
   void setPendingGroupCode(String? code) {
     _pendingGroupCode = code;
@@ -253,11 +264,12 @@ class UserProvider extends ChangeNotifier {
 
   // Aquesta funció s'executa si el refresh falla (el refresh token ha caducat)
   void _handleSessionExpired() {
-    logout(); // Això esborra tot i la UI redirigirà al Login
+    logout();
+    onSessionExpired?.call();
   }
 
   Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
+    // Primer la memòria, perquè ningú faci servir la sessió mentre s'esborra
     _userId = null;
     _username = null;
     _email = null;
@@ -266,7 +278,9 @@ class UserProvider extends ChangeNotifier {
     _birthDate = null;
     _accessToken = null;
     _refreshToken = null;
+    ApiClient().configure(); // sense tokens
 
+    final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     await _storage.deleteAll();
   }

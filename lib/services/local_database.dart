@@ -18,7 +18,7 @@ class LocalDatabase {
     final path = join(await getDatabasesPath(), 'birrawrapped.db');
     return openDatabase(
       path,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE pending_beers (
@@ -28,9 +28,18 @@ class LocalDatabase {
             date        TEXT NOT NULL,
             time        TEXT NOT NULL,
             day_of_week TEXT NOT NULL,
-            synced      INTEGER DEFAULT 0
+            synced      INTEGER DEFAULT 0,
+            attempted   INTEGER DEFAULT 0
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+              'ALTER TABLE pending_beers ADD COLUMN attempted INTEGER DEFAULT 0');
+          // No sabem si les que ja hi havia s'han intentat enviar: que es comprovin
+          await db.update('pending_beers', {'attempted': 1});
+        }
       },
     );
   }
@@ -44,9 +53,25 @@ class LocalDatabase {
     );
   }
 
-  Future<List<Map<String, dynamic>>> getPendingBeers() async {
+  Future<List<Map<String, dynamic>>> getPendingBeers(String userId) async {
     final database = await db;
-    return database.query('pending_beers', where: 'synced = 0');
+    return database.query(
+      'pending_beers',
+      where: 'synced = 0 AND user_id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  /// Es marca just abans d'enviar-la: a partir d'aquí pot ser que el servidor
+  /// ja la tingui encara que no n'hàgim rebut la resposta.
+  Future<void> markAsAttempted(String localId) async {
+    final database = await db;
+    await database.update(
+      'pending_beers',
+      {'attempted': 1},
+      where: 'local_id = ?',
+      whereArgs: [localId],
+    );
   }
 
   Future<void> markAsSynced(String localId) async {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart'; // Si fas servir dotenv
 import 'dart:io';
+import 'package:birrawrapped/services/api_exception.dart';
 import 'package:http_parser/http_parser.dart';
 
 class ApiClient {
@@ -16,10 +17,13 @@ class ApiClient {
   // Variables internes
   String? _accessToken;
   String? _refreshToken;
+  Future<bool>? _refreshing;
   final String _baseUrl = dotenv.env['API_URL'] ?? 'http://217.160.2.122:3100';
 
   Function(String newAccess, String newRefresh)? onTokensRefreshed;
   Function()? onSessionExpired;
+
+  bool get hasSession => _accessToken != null;
 
   //Configurem els tokens i els callbacks
   void configure(
@@ -44,62 +48,41 @@ class ApiClient {
   // --- Mètodes Genèrics (GET, POST, PUT, DELETE) ---
 
   // GET
-  Future<dynamic> get(String endpoint,
-      {Map<String, String>? queryParams}) async {
+  Future<dynamic> get(String endpoint, {Map<String, String>? queryParams}) {
     // Construeix la URI amb els query params si n'hi ha
     final uri = Uri.parse('$_baseUrl$endpoint').replace(
       queryParameters: queryParams,
     );
-
-    final response =
-        await http.get(uri, headers: _headers).timeout(TIMEOUT_DURATION);
-
-    if (response.statusCode == 403) {
-      final refreshed = await _tryRefreshToken();
-      if (refreshed) {
-        print("Token renovat. Reitentant petició...");
-        return get(endpoint, queryParams: queryParams);
-      }
-    }
-
-    return _processResponse(response);
+    return _send(
+        () => http.get(uri, headers: _headers).timeout(TIMEOUT_DURATION));
   }
 
   // POST
-  Future<dynamic> post(String endpoint, Map<String, dynamic> body) async {
+  Future<dynamic> post(String endpoint, Map<String, dynamic> body) {
     final uri = Uri.parse('$_baseUrl$endpoint');
-    final response = await http
+    return _send(() => http
         .post(uri, headers: _headers, body: jsonEncode(body))
-        .timeout(TIMEOUT_DURATION);
-    if (response.statusCode == 403) {
-      final refreshed = await _tryRefreshToken();
-      if (refreshed) {
-        print("Token renovat. Reitentant petició...");
-        return post(endpoint, body);
-      }
-    }
-
-    return _processResponse(response);
+        .timeout(TIMEOUT_DURATION));
   }
 
   // PUT
-  Future<dynamic> put(String endpoint, Map<String, dynamic> body) async {
+  Future<dynamic> put(String endpoint, Map<String, dynamic> body) {
     final uri = Uri.parse('$_baseUrl$endpoint');
-    final response = await http
+    return _send(() => http
         .put(uri, headers: _headers, body: jsonEncode(body))
-        .timeout(TIMEOUT_DURATION);
-    if (response.statusCode == 403) {
-      final refreshed = await _tryRefreshToken();
-      if (refreshed) {
-        print("Token renovat. Reitentant petició...");
-        return post(endpoint, body);
-      }
-    }
-
-    return _processResponse(response);
+        .timeout(TIMEOUT_DURATION));
   }
 
-  Future<dynamic> putFile(String endpoint, File file, String fieldName) async {
+  // DELETE
+  Future<dynamic> delete(String endpoint, Map<String, dynamic> body) {
+    final uri = Uri.parse('$_baseUrl$endpoint');
+    return _send(() => http
+        .delete(uri, headers: _headers, body: jsonEncode(body))
+        .timeout(TIMEOUT_DURATION));
+  }
+
+  // PUT amb un fitxer
+  Future<dynamic> putFile(String endpoint, File file, String fieldName) {
     final uri = Uri.parse('$_baseUrl$endpoint');
 
     // Detectem el mimetype manualment segons l'extensió
@@ -110,45 +93,44 @@ class ApiClient {
       _ => 'image/jpeg',
     };
 
-    final request = http.MultipartRequest('PUT', uri);
+    return _send(() async {
+      final request = http.MultipartRequest('PUT', uri);
 
-    request.headers['Authorization'] = 'Bearer $_accessToken';
+      request.headers['Authorization'] = 'Bearer $_accessToken';
 
-    request.files.add(
-      await http.MultipartFile.fromPath(
-        fieldName,
-        file.path,
-        contentType:
-            MediaType.parse(mimeType), // <-- especifiquem el contentType
-      ),
-    );
+      request.files.add(
+        await http.MultipartFile.fromPath(
+          fieldName,
+          file.path,
+          contentType:
+              MediaType.parse(mimeType), // <-- especifiquem el contentType
+        ),
+      );
 
-    final streamedResponse = await request.send();
-    final response = await http.Response.fromStream(streamedResponse);
+      return http.Response.fromStream(await request.send());
+    });
+  }
+
+  /// Envia la petició i, si el token ha caducat, el renova i la repeteix UNA
+  /// sola vegada. Si torna a fallar és que realment no tenim permisos.
+  Future<dynamic> _send(Future<http.Response> Function() request) async {
+    var response = await request();
 
     if (response.statusCode == 401 || response.statusCode == 403) {
-      final refreshed = await _tryRefreshToken();
-      if (refreshed) return putFile(endpoint, file, fieldName);
+      if (await _tryRefreshToken()) {
+        print("Token renovat. Reintentant petició...");
+        response = await request();
+      }
     }
 
     return _processResponse(response);
   }
 
-  Future<dynamic> delete(String endpoint, Map<String, dynamic> body) async {
-    final uri = Uri.parse('$_baseUrl$endpoint');
-    final response = await http
-        .delete(uri, headers: _headers, body: jsonEncode(body))
-        .timeout(TIMEOUT_DURATION);
+  // Si diverses peticions fallen alhora, comparteixen la mateixa renovació
+  Future<bool> _tryRefreshToken() =>
+      _refreshing ??= _refreshTokens().whenComplete(() => _refreshing = null);
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      final refreshed = await _tryRefreshToken();
-      if (refreshed) return delete(endpoint, body);
-    }
-
-    return _processResponse(response);
-  }
-
-  Future<bool> _tryRefreshToken() async {
+  Future<bool> _refreshTokens() async {
     if (_refreshToken == null) return false;
 
     try {
@@ -180,9 +162,12 @@ class ApiClient {
           onTokensRefreshed!(newAccess, _refreshToken!);
         }
         return true;
-      } else {
-        // Si el refresh falla (ex: el refresh token també ha caducat), fem logout
+      } else if (response.statusCode == 401 || response.statusCode == 403) {
+        // El refresh token ha caducat o s'ha revocat: fem logout
         if (onSessionExpired != null) onSessionExpired!();
+        return false;
+      } else {
+        // Error puntual del servidor: no tanquem la sessió
         return false;
       }
     } catch (e) {
@@ -197,11 +182,12 @@ class ApiClient {
       if (response.body.isEmpty) return {};
       return jsonDecode(response.body);
     } else if (response.statusCode == 401) {
-      throw Exception('Sessió caducada (401) - No s\'ha pogut renovar');
+      throw ApiException(401, 'Sessió caducada (401) - No s\'ha pogut renovar');
     } else if (response.statusCode == 403) {
-      throw Exception('No tens permisos (403)');
+      throw ApiException(403, 'No tens permisos (403)');
     } else {
-      throw Exception('Error API: ${response.statusCode} ${response.body}');
+      throw ApiException(response.statusCode,
+          'Error API: ${response.statusCode} ${response.body}');
     }
   }
 }
