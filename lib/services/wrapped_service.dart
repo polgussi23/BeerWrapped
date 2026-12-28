@@ -1,20 +1,44 @@
 // services/wrapped_service.dart
+import 'package:birrawrapped/models/monthly_wrapped_data.dart';
 import 'package:birrawrapped/services/api_client.dart';
 import 'package:flutter/material.dart';
 
-class WrappedService {
+class WrappedService extends ChangeNotifier {
   final _client = ApiClient();
 
-  Future<({bool show, String? type})> getWrappedStatus(int userId) async {
+  bool _monthly = false;
+  bool get monthly => _monthly;
+
+  Future<({bool show, String? type, bool monthly})> getWrappedStatus(
+      int userId) async {
     try {
       final data = await _client.get('/api/users/$userId/wrapped-status');
       final show = data['show'] as bool? ?? false;
       final type = data['type'] as String?;
-      return (show: show, type: type);
+      final monthly = data['monthly'] as bool? ?? false;
+
+      _setMonthly(monthly);
+      return (show: show, type: type, monthly: monthly);
     } catch (e) {
       // Sense xarxa: no mostrem el banner, però l'app continua funcionant
       print('⚠️ No s\'ha pogut comprovar l\'estat del wrapped: $e');
-      return (show: false, type: null);
+      return (show: false, type: null, monthly: false);
+    }
+  }
+
+  void _setMonthly(bool value) {
+    if (_monthly == value) return;
+    _monthly = value;
+  }
+
+  Future<MonthlyWrappedData?> getMonthlyWrappedData(int userId) async {
+    try {
+      final data = await _client.get('/api/users/$userId/wrapped-month');
+      final wrapped = data['wrapped'] as Map<String, dynamic>;
+      return MonthlyWrappedData.fromJson(wrapped);
+    } catch (e) {
+      print('Error carregant wrapped data: $e');
+      return null;
     }
   }
 
