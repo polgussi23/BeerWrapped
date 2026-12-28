@@ -36,6 +36,12 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Els enllaços els gestiona el paquet app_links. Si no es desactiva,
+                 Flutter també intenta obrir-los com una ruta (/join) que no existeix -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
