@@ -48,9 +48,10 @@ class _ChooseActionScreenState extends State<ChooseActionScreen> {
 
   void getDaysLeft() {
     DateTime? date = context.read<UserProvider>().getStartDay();
+    if (date == null) return; // la sessió s'acaba de tancar
     DateTime now = DateTime.now();
     DateTime today = DateTime(now.year, now.month, now.day);
-    DateTime finalDate = DateTime(date!.year + 1, date.month, date.day);
+    DateTime finalDate = DateTime(date.year + 1, date.month, date.day);
 
     _daysLeft = finalDate.difference(today).inDays;
 

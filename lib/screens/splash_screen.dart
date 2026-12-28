@@ -120,6 +120,9 @@ class _SplashScreenState extends State<SplashScreen> {
     await _registerDeviceToken(up.getUserId()!);
     await _handleInitialNotification();
 
+    // Si la sessió ha caducat mentrestant, l'app ja ens porta al login
+    if (!mounted || !up.isLogged()) return;
+
     if (!up.isEmailVerified()!) {
       Navigator.pushReplacementNamed(context, '/validateEmail');
       return;
