@@ -26,7 +26,6 @@ class _ChooseDayScreenState extends State<ChooseDayScreen> {
   String _errorMessage = '';
   bool _isLoading = false;
 
-  final _wrappedService = WrappedService();
   bool _showWrappedBanner = false;
 
   @override
@@ -38,8 +37,9 @@ class _ChooseDayScreenState extends State<ChooseDayScreen> {
   Future<void> _checkWrapped() async {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final userId = context.read<UserProvider>().getUserId();
-      final showBanner =
-          await _wrappedService.checkAndShowWrapped(context, userId);
+      final showBanner = await context
+          .read<WrappedService>()
+          .checkAndShowWrapped(context, userId);
       if (mounted) setState(() => _showWrappedBanner = showBanner);
     });
   }

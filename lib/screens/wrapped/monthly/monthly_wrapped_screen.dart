@@ -1,36 +1,30 @@
-import 'package:birrawrapped/models/wrapped_data.dart';
+import 'package:birrawrapped/models/monthly_wrapped_data.dart';
 import 'package:birrawrapped/providers/user_provider.dart';
-import 'package:birrawrapped/services/user_service.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_intro.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_total_beers.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_fav_beer.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_best_day.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_best_month.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_avg_time.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_streak.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_chart_months.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_chart_types.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_chart_moments.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_best_group.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_records.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_evolution.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_highlights.dart';
-import 'package:birrawrapped/screens/wrapped/slides/slide_final.dart';
+import 'package:birrawrapped/services/wrapped_service.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_comparison.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_days.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_evolution.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_final.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_hours.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_intro.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_total.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_types.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/slides/slide_monthly_weekdays.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-class WrappedScreen extends StatefulWidget {
-  const WrappedScreen({Key? key}) : super(key: key);
+class MonthlyWrappedScreen extends StatefulWidget {
+  const MonthlyWrappedScreen({Key? key}) : super(key: key);
 
   @override
-  _WrappedScreenState createState() => _WrappedScreenState();
+  _MonthlyWrappedScreenState createState() => _MonthlyWrappedScreenState();
 }
 
-class _WrappedScreenState extends State<WrappedScreen>
+class _MonthlyWrappedScreenState extends State<MonthlyWrappedScreen>
     with TickerProviderStateMixin {
   int _currentSlide = 0;
-  WrappedData? _wrappedData;
+  MonthlyWrappedData? _data;
+  List<Widget> _slides = [];
   bool _isLoading = true;
   late AnimationController _animController;
   late Animation<double> _fadeAnim;
@@ -57,17 +51,18 @@ class _WrappedScreenState extends State<WrappedScreen>
 
   Future<void> _loadData() async {
     final userId = context.read<UserProvider>().getUserId();
-    final raw = await UserService().getWrappedData(userId!);
+    final service = context.read<WrappedService>();
 
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getString('wrappedSeenDate') == null) {
-      await prefs.setString(
-          'wrappedSeenDate', DateTime.now().toIso8601String());
+    MonthlyWrappedData? data;
+    if (userId != null) {
+      // Per provar sense esperar al dia 1: month: '2026-11'
+      data = await service.getMonthlyWrappedData(userId);
     }
 
     if (!mounted) return;
     setState(() {
-      _wrappedData = raw;
+      _data = data;
+      if (data != null && data.hasData) _slides = _buildSlides(data);
       _isLoading = false;
     });
     _animController.forward();
@@ -76,6 +71,7 @@ class _WrappedScreenState extends State<WrappedScreen>
   void _nextSlide() {
     if (_currentSlide < _slides.length - 1) {
       _animController.reverse().then((_) {
+        if (!mounted) return;
         setState(() => _currentSlide++);
         _animController.forward();
       });
@@ -85,29 +81,23 @@ class _WrappedScreenState extends State<WrappedScreen>
   void _prevSlide() {
     if (_currentSlide > 0) {
       _animController.reverse().then((_) {
+        if (!mounted) return;
         setState(() => _currentSlide--);
         _animController.forward();
       });
     }
   }
 
-  List<Widget> get _slides => [
-        SlideIntro(onStart: _nextSlide),
-        SlideTotalBeers(data: _wrappedData!),
-        SlideFavBeer(data: _wrappedData!),
-        SlideBestDay(data: _wrappedData!),
-        SlideBestMonth(data: _wrappedData!),
-        SlideAvgTime(data: _wrappedData!),
-        SlideStreak(data: _wrappedData!),
-        SlideChartMonths(data: _wrappedData!),
-        SlideChartTypes(data: _wrappedData!),
-        SlideChartMoments(data: _wrappedData!),
-        SlideBestGroup(data: _wrappedData!),
-        // Noves slides:
-        SlideRecords(data: _wrappedData!),
-        SlideEvolution(data: _wrappedData!),
-        SlideHighlights(data: _wrappedData!),
-        SlideFinal(data: _wrappedData!),
+  List<Widget> _buildSlides(MonthlyWrappedData d) => [
+        SlideMonthlyIntro(period: d.period, onStart: _nextSlide),
+        SlideMonthlyTotal(data: d),
+        SlideMonthlyDays(data: d),
+        SlideMonthlyWeekdays(data: d),
+        SlideMonthlyHours(data: d),
+        SlideMonthlyTypes(data: d),
+        SlideMonthlyEvolution(data: d),
+        SlideMonthlyComparison(data: d),
+        SlideMonthlyFinal(onClose: () => Navigator.pop(context)),
       ];
 
   @override
@@ -122,7 +112,7 @@ class _WrappedScreenState extends State<WrappedScreen>
               CircularProgressIndicator(color: Color(0xFFB5884C)),
               SizedBox(height: 16),
               Text(
-                'Preparant el teu wrapped... 🍺',
+                'Preparant el teu resum mensual... 🍺',
                 style: TextStyle(
                   color: Colors.white,
                   fontFamily: 'Kameron',
@@ -135,13 +125,41 @@ class _WrappedScreenState extends State<WrappedScreen>
       );
     }
 
-    if (_wrappedData == null) {
+    if (_data == null) {
       return const Scaffold(
         backgroundColor: Colors.black,
         body: Center(
           child: Text(
             'No s\'han pogut carregar les dades.',
             style: TextStyle(color: Colors.white70, fontFamily: 'Kameron'),
+          ),
+        ),
+      );
+    }
+
+    if (!_data!.hasData) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'No hi ha birres registrades a ${_data!.period.monthName}.',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontFamily: 'Kameron',
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text(
+                  'Tornar',
+                  style: TextStyle(color: Color(0xFFB5884C)),
+                ),
+              ),
+            ],
           ),
         ),
       );

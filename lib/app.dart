@@ -14,7 +14,8 @@ import 'package:birrawrapped/screens/sendIdea_screen.dart';
 import 'package:birrawrapped/screens/splash_screen.dart';
 import 'package:birrawrapped/screens/verify_email_screen.dart';
 import 'package:birrawrapped/screens/waitToStart_screen.dart';
-import 'package:birrawrapped/screens/wrapped/wrapped_screen.dart';
+import 'package:birrawrapped/screens/wrapped/global/wrapped_screen.dart';
+import 'package:birrawrapped/screens/wrapped/monthly/monthly_wrapped_screen.dart';
 import 'package:birrawrapped/services/notificaction_router.dart';
 import 'package:birrawrapped/services/notification_service.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -126,6 +127,7 @@ class _MyAppState extends State<MyApp> {
         '/editPassword': (context) => const EditPasswordScreen(),
         '/forgotPassword': (context) => const ForgotPasswordScreen(),
         '/wrapped': (context) => const WrappedScreen(),
+        '/monthlyWrapped': (context) => const MonthlyWrappedScreen(),
         '/sendIdea': (context) => const sendIdeaScreen(),
       },
       localizationsDelegates: const [
